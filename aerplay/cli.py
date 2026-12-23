@@ -152,7 +152,7 @@ def find_on_page(core, url, wait):
     from .app import AerPlayWindow
 
     found = []
-    app = Adw.Application(application_id="io.github.aersuite.aerplay.Finder", flags=Gio.ApplicationFlags.NON_UNIQUE)
+    app = Adw.Application(application_id="io.github.crgklr.aerplay.Finder", flags=Gio.ApplicationFlags.NON_UNIQUE)
     plain_notify = core.notify
     core.notify = lambda fn, *a: GLib.idle_add(lambda: fn(*a) and False)
 

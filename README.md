@@ -10,7 +10,7 @@ Run it with `aerplay`, or from the app grid.
 ## Install
 
 **A package** (Fedora 44, Debian 13, Ubuntu 26.04; 64-bit Intel or AMD): download it from the
-[newest release](https://github.com/aersuite/aerplay/releases/latest), then in that folder
+[newest release](https://github.com/crgklr/aerplay/releases/latest), then in that folder
 
     sudo dnf install ./aerplay-*.fc44.x86_64.rpm            # Fedora
     sudo apt install ./aerplay_*debian13_amd64.deb          # Debian
@@ -26,7 +26,7 @@ yt-dlp release. If a site that used to work stops working, update AerPlay first.
 **From the source**, on any system with Python 3.11 or newer, GTK 4, libadwaita 1.5 or newer,
 WebKitGTK 6.0, PyGObject and ffmpeg:
 
-    git clone https://github.com/aersuite/aerplay.git
+    git clone https://github.com/crgklr/aerplay.git
     cd aerplay
     ./install.sh
 
@@ -48,7 +48,7 @@ Node.js, which the packages recommend.
 | `./install.sh --uninstall` | remove AerPlay, keep TV pairings and settings (`~/.config/aerplay`) |
 | `./install.sh --purge` | remove AerPlay, its pairings, settings and cache |
 
-If [AeRemote](https://github.com/aersuite/aeremote) is installed, a remote button beside the
+If [AeRemote](https://github.com/crgklr/aeremote) is installed, a remote button beside the
 TV picker opens it.
 
 ## Command line
@@ -125,7 +125,7 @@ and prints what was found; it is how the app is tested off-screen (under `mutter
     scripts/test-package.sh fedora44        installs it in a fresh container and tries it off-screen
 
 Both need podman. Pushing a tag that matches `VERSION` (`v0.1.0`) builds, tries and releases all
-three. Add the release to `data/io.github.aersuite.aerplay.metainfo.xml` first.
+three. Add the release to `data/io.github.crgklr.aerplay.metainfo.xml` first.
 
 ## License
 

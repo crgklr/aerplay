@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.aersuite.aerplay</id>
+  <id>io.github.crgklr.aerplay</id>
   <name>AerPlay</name>
   <summary>Play web video and video files on an Apple TV</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
-  <developer id="io.github.aersuite">
+  <developer id="io.github.crgklr">
     <name>AerSuite</name>
   </developer>
   <description>
@@ -23,13 +23,13 @@
       Services with copy protection do not work. AerPlay is not affiliated with or endorsed by Apple.
     </p>
   </description>
-  <launchable type="desktop-id">io.github.aersuite.aerplay.desktop</launchable>
+  <launchable type="desktop-id">io.github.crgklr.aerplay.desktop</launchable>
   <provides>
     <binary>aerplay</binary>
   </provides>
-  <url type="homepage">https://aersuite.github.io</url>
-  <url type="vcs-browser">https://github.com/aersuite/aerplay</url>
-  <url type="bugtracker">https://github.com/aersuite/aerplay/issues</url>
+  <url type="homepage">https://crgklr.github.io/aersuite</url>
+  <url type="vcs-browser">https://github.com/crgklr/aerplay</url>
+  <url type="bugtracker">https://github.com/crgklr/aerplay/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.1.0" date="2026-12-23"/>

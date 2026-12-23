@@ -18,7 +18,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONSTRAINTS = ROOT / "constraints.txt"
 VERSION = ROOT / "VERSION"
-METAINFO = ROOT / "data/io.github.aersuite.aerplay.metainfo.xml"
+METAINFO = ROOT / "data/io.github.crgklr.aerplay.metainfo.xml"
 PIN = re.compile(r"^yt-dlp==(\S+)$", re.M)
 MIN_AGE = datetime.timedelta(hours=24)
 

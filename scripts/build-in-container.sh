@@ -3,12 +3,12 @@
 set -euo pipefail
 
 APP=aerplay
-ID=io.github.aersuite.aerplay
+ID=io.github.crgklr.aerplay
 VERSION=$(cat /src/VERSION)
 ROOT=/build/root                    # the files as they will be installed
 LIB=$ROOT/usr/lib/$APP
 SUMMARY="Play web video and video files on an Apple TV"
-URL=https://github.com/aersuite/aerplay
+URL=https://github.com/crgklr/aerplay
 
 say() { printf '\n== %s\n' "$*"; }
 
@@ -136,7 +136,7 @@ else
 Package: $APP
 Version: $VERSION-1~$TARGET
 Architecture: amd64
-Maintainer: AerSuite <noreply@aersuite.github.io>
+Maintainer: AerSuite <crgklr@users.noreply.github.com>
 Section: video
 Priority: optional
 Homepage: $URL

@@ -19,7 +19,7 @@ from . import filters  # noqa: E402
 from .core import (CACHE_DIR, CONFIG_DIR, DATA_DIR, USER_AGENT, Core, Media,  # noqa: E402
                    classify_mime, classify_url, site_of, url_ext)
 
-APP_ID = "io.github.aersuite.aerplay"
+APP_ID = "io.github.crgklr.aerplay"
 CONFIG = os.path.join(CONFIG_DIR, "config.json")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -50,7 +50,7 @@ def save_config(config):
         json.dump(config, fh)
 
 
-REMOTE_APP = "io.github.aersuite.aeremote.desktop"
+REMOTE_APP = "io.github.crgklr.aeremote.desktop"
 
 
 class AerPlayWindow(Adw.ApplicationWindow):
