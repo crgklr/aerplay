@@ -1,0 +1,70 @@
+# Builds the packages: Fedora 44 (.rpm), Debian 13 and Ubuntu 26.04 (.deb).
+#
+# - Push a tag like v0.1.0: builds them, tries each in a fresh container, and
+#   attaches them to a GitHub Release with their checksums. The tag has to match
+#   the VERSION file.
+# - Run it by hand (Actions → Release → Run workflow): the same without the
+#   release; the packages can be downloaded from the run.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# Read-only, except the one job that makes the release.
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [fedora44, debian13, ubuntu26.04]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: The tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+
+      - name: Package
+        run: scripts/package.sh ${{ matrix.target }}
+
+      # The page sandbox needs user namespaces, which Ubuntu's runners restrict.
+      - name: Try it in a fresh container
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          scripts/test-package.sh ${{ matrix.target }}
+
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: aerplay-${{ matrix.target }}
+          path: |
+            dist/*.rpm
+            dist/*.deb
+
+  # One job makes the release, once every package is built and tried.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum *.rpm *.deb > SHA256SUMS && cat SHA256SUMS
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "AerPlay ${GITHUB_REF_NAME#v}" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
