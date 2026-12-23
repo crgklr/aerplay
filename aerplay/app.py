@@ -11,8 +11,9 @@ gi.require_version("WebKit", "6.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, WebKit  # noqa: E402
 
 try:
+    gi.require_version("GioUnix", "2.0")
     from gi.repository.GioUnix import DesktopAppInfo  # noqa: E402
-except ImportError:
+except (ImportError, ValueError):
     from gi.repository.Gio import DesktopAppInfo  # GLib before 2.80
 from . import filters  # noqa: E402
 from .core import (CACHE_DIR, CONFIG_DIR, DATA_DIR, USER_AGENT, Core, Media,  # noqa: E402
@@ -78,6 +79,7 @@ class AerPlayWindow(Adw.ApplicationWindow):
         self.seek_id = 0
         self.total = 0
         self.filters_ready = False
+        self.building_filters = False
         self.waiting_url = None
 
         self._build_web()
@@ -133,10 +135,15 @@ class AerPlayWindow(Adw.ApplicationWindow):
         fresh = (stamp.get("version") == filters.VERSION and stamp.get("count")
                  and time.time() - stamp.get("built", 0) < filters.MAX_AGE)
         if not stamp.get("count") or stamp.get("version") != filters.VERSION:
-            self.core.run(self.core.build_filters(), self.on_filters_built)
+            self._build_filters()
             return
         self._add_stored(0, stamp["count"])
         if not fresh:   # block with last week's lists now, swap in new ones when they arrive
+            self._build_filters()
+
+    def _build_filters(self):
+        if not self.building_filters:
+            self.building_filters = True
             self.core.run(self.core.build_filters(), self.on_filters_built)
 
     def _add_stored(self, index, count):
@@ -147,12 +154,14 @@ class AerPlayWindow(Adw.ApplicationWindow):
         def loaded(store, result):
             try:
                 self.ucm.add_filter(store.load_finish(result))
-            except GLib.Error:
-                pass
+            except GLib.Error:      # the cache was emptied, or the settings came without it
+                self._build_filters()
+                return
             self._add_stored(index + 1, count)
         self.store.load(f"aerplay-{index}", None, loaded)
 
     def on_filters_built(self, chunks, error):
+        self.building_filters = False
         if error or not chunks:
             if not self.filters_ready:
                 self.toast("Ad-block lists could not be downloaded. Ads are not being blocked.")
@@ -165,7 +174,7 @@ class AerPlayWindow(Adw.ApplicationWindow):
                 self.ucm.remove_all_filters()
                 for f in compiled:
                     self.ucm.add_filter(f)
-                self.config["filters"] = {"version": filters.VERSION, "count": len(chunks), "built": time.time()}
+                self.config["filters"] = {"version": filters.VERSION, "count": len(compiled), "built": time.time()}
                 save_config(self.config)
                 self._filters_done()
                 return
@@ -176,7 +185,7 @@ class AerPlayWindow(Adw.ApplicationWindow):
                 except GLib.Error as err:
                     print(f"aerplay: filter {index} did not compile: {err.message}")
                 save(index + 1)
-            self.store.save(f"aerplay-{index}", GLib.Bytes.new(chunks[index].encode()), None, saved)
+            self.store.save(f"aerplay-{len(compiled)}", GLib.Bytes.new(chunks[index].encode()), None, saved)
         save(0)
 
     def _filters_done(self):
