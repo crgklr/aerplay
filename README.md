@@ -7,16 +7,36 @@ Run it with `aerplay`, or from the app grid.
 
 ## Install
 
+**A package** (Fedora 44, Debian 13, Ubuntu 26.04; 64-bit Intel or AMD): download it from the
+[newest release](https://github.com/aersuite/aerplay/releases/latest), then in that folder
+
+    sudo dnf install ./aerplay-*.fc44.x86_64.rpm            # Fedora
+    sudo apt install ./aerplay_*debian13_amd64.deb          # Debian
+    sudo apt install ./aerplay_*ubuntu26.04_amd64.deb       # Ubuntu
+
+The Python libraries AerPlay needs (pyatv, yt-dlp and what they use) are inside the package, in
+`/usr/lib/aerplay/vendor`; everything else comes from your system.
+
+**yt-dlp goes stale quickly**, because sites change. In a package it is as new as the package, and
+does not update itself: a new AerPlay release brings the new one. If a site that used to work
+stops working, update AerPlay first.
+
+**From the source**, on any system with Python 3.11 or newer, GTK 4, libadwaita 1.5 or newer,
+WebKitGTK 6.0, PyGObject and ffmpeg:
+
     git clone https://github.com/aersuite/aerplay.git
     cd aerplay
     ./install.sh
 
-The installer puts the app in `~/.local/share/aerplay` with its own Python environment
-(pyatv and yt-dlp from `requirements.txt`; it sees the system's GTK, libadwaita and
-WebKitGTK), the `aerplay` command in `~/.local/bin`, and an app-grid entry that also opens
-video files. On Fedora it installs any missing system packages (`python3-gobject`, `gtk4`,
-`libadwaita`, `webkitgtk6.0`, and `ffmpeg-free` if no ffmpeg is present; RPM Fusion's ffmpeg
-plays more formats). Run it again to update; that also updates yt-dlp, which sites break often.
+This puts the app in `~/.local/share/aerplay` with its own Python environment (pyatv and
+yt-dlp from `requirements.txt`; it sees the system's GTK, libadwaita and WebKitGTK), the
+`aerplay` command in `~/.local/bin`, and an app-grid entry that also opens video files. On
+Fedora it installs any missing system packages (`python3-gobject`, `gtk4`, `libadwaita`,
+`webkitgtk6.0`, and `ffmpeg-free` if no ffmpeg is present). Run it again to update; that also
+updates yt-dlp.
+
+On Fedora, RPM Fusion's ffmpeg plays more formats than `ffmpeg-free`. Reading YouTube also takes
+Node.js, which the packages recommend.
 
 | Command | Does |
 |---------|------|
@@ -43,8 +63,22 @@ Reading a page loads it in AerPlay's browser without showing a window (`aerplay/
 
 ## VLC
 
-The VLC extension (View > Play on Apple TV) lives in its own repository,
-[aerplay-vlc](https://github.com/aersuite/aerplay-vlc). It drives the `aerplay` command:
+The extension in [`vlc/`](vlc) adds **View > Play on Apple TV (AerPlay)** to VLC. Pick a TV and
+the video VLC has open carries on there from the same moment. A TV that has never been paired
+shows a code, which is typed into the same dialog. Install AerPlay first, then:
+
+    vlc/install.sh                          from this folder
+    /usr/share/aerplay/vlc/install.sh       if AerPlay came as a package
+
+That copies `aerplay.lua` to `~/.local/share/vlc/lua/extensions/`. Restart VLC if it was open.
+Run it again after an update; `--uninstall` removes it.
+
+It needs VLC 3 from your distribution with its Lua plugin (Fedora: `vlc` and `vlc-plugin-lua`).
+The Flatpak VLC cannot run AerPlay from inside its sandbox. VLC 3 extensions have no sliders or
+timers, so the dialog is a picker and a pairing box; playback is controlled on the TV or in
+AerPlay's window.
+
+The extension drives the `aerplay` command, from `~/.local/bin` or `/usr/bin`:
 `aerplay --list-devices`, `aerplay pair TV`, and `aerplay --cast --device TV --at SECONDS URI`,
 which opens the window and plays unasked.
 
@@ -78,7 +112,23 @@ which opens the window and plays unasked.
   position. The laptop is kept awake while a video plays. Each Apple TV asks for a
   one-time code the first time.
 
-DRM-protected services (Netflix and similar) do not work.
+Services with copy protection (DRM), such as Netflix, do not work.
 
 `tools/drive.py URL OUT.png [SECONDS] [--serve] [--net] [--dump JS] [--js JS]` loads a page
 and prints what was found; it is how the app is tested off-screen (under `mutter --headless`).
+
+## Building the packages
+
+    scripts/package.sh fedora44             or debian13, ubuntu26.04; the package lands in dist/
+    scripts/test-package.sh fedora44        installs it in a fresh container and tries it off-screen
+
+Both need podman. Pushing a tag that matches `VERSION` (`v0.1.0`) builds, tries and releases all
+three. Add the release to `data/io.github.aersuite.aerplay.metainfo.xml` first.
+
+## License
+
+GPL-3.0-or-later; see [LICENSE](LICENSE). The libraries inside the packages keep their own
+licenses, which are included.
+
+AerPlay is not affiliated with or endorsed by Apple. Apple TV and AirPlay are trademarks of Apple
+Inc., named here only to say what AerPlay works with.
