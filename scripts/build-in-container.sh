@@ -27,13 +27,13 @@ NEXT=$(python3 -c 'import sys; print("%d.%d" % (sys.version_info[0], sys.version
 
 say "Files"
 mkdir -p "$LIB" "$ROOT/usr/bin" "$ROOT/usr/share/$APP" "$ROOT/usr/share/applications" \
-    "$ROOT/usr/share/metainfo" "$ROOT/usr/share/icons/hicolor/scalable/apps"
+    "$ROOT/usr/share/metainfo" "$ROOT/usr/share/icons"
 cp -r /src/aerplay "$LIB/"
 cp -r /src/vlc "$ROOT/usr/share/$APP/"
 find "$ROOT" -name __pycache__ -prune -exec rm -rf {} +
 cp "/src/data/$ID.desktop" "$ROOT/usr/share/applications/"
 cp "/src/data/$ID.metainfo.xml" "$ROOT/usr/share/metainfo/"
-cp "/src/data/$ID.svg" "$ROOT/usr/share/icons/hicolor/scalable/apps/"
+cp -r /src/data/icons/hicolor "$ROOT/usr/share/icons/"
 # -I: nothing from the caller's folder, home or environment is imported.
 cat > "$ROOT/usr/bin/$APP" <<PYTHON
 #!/usr/bin/python3 -I
@@ -119,7 +119,7 @@ cp -a $ROOT/. %{buildroot}/
 /usr/share/$APP
 /usr/share/applications/$ID.desktop
 /usr/share/metainfo/$ID.metainfo.xml
-/usr/share/icons/hicolor/scalable/apps/$ID.svg
+/usr/share/icons/hicolor/*/apps/$ID.png
 %doc /usr/share/doc/$APP
 %license /usr/share/licenses/$APP
 SPEC

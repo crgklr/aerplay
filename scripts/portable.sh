@@ -68,7 +68,7 @@ for part in musl libfuse3-4 squashfuse libzstd1 zlib1g libmimalloc3; do
         tar -xO --wildcards "./usr/share/doc/*/copyright" > "$LICENSES/appimage-runtime/$part")
 done
 echo "Source: https://github.com/AppImage/type2-runtime/tree/$RUNTIME_VERSION" > "$LICENSES/appimage-runtime/SOURCE.txt"
-cp "$ROOT/usr/share/applications/$ID.desktop" "$ROOT/usr/share/icons/hicolor/scalable/apps/$ID.svg" "$ROOT/"
+cp "$ROOT/usr/share/applications/$ID.desktop" "$ROOT/usr/share/icons/hicolor/256x256/apps/$ID.png" "$ROOT/"
 # Where AppImage updaters (AppImageUpdate, Gear Lever and the like) look for the next version.
 (cd /dist && ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 /build/appimagetool --no-appstream --runtime-file /build/runtime \
     -u "gh-releases-zsync|crgklr|aerplay|latest|AerPlay-*-x86_64.AppImage.zsync" "$ROOT" "AerPlay-$VERSION-x86_64.AppImage")

@@ -24,7 +24,7 @@ VENV="$HOME_DIR/venv"
 BIN="$HOME/.local/bin/aerplay"
 APP_ID=io.github.crgklr.aerplay
 DESKTOP="$DATA/applications/$APP_ID.desktop"
-ICON="$DATA/icons/hicolor/scalable/apps/$APP_ID.svg"
+ICONS="$DATA/icons/hicolor"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/aerplay"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/aerplay"
 SYSTEM_PKGS=(python3-gobject gobject-introspection gtk4 libadwaita webkitgtk6.0)
@@ -111,10 +111,17 @@ SH
     mv -f "$BIN.tmp" "$BIN"
 }
 
+refresh_icons() {     # an out-of-date icon index hides new icons
+    [ -f "$ICONS/icon-theme.cache" ] || { touch "$ICONS"; return; }
+    gtk4-update-icon-cache -qtf "$ICONS" 2>/dev/null || gtk-update-icon-cache -qtf "$ICONS" 2>/dev/null || touch "$ICONS"
+}
+
 write_desktop() {
-    mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
+    mkdir -p "$(dirname "$DESKTOP")" "$ICONS"
     sed "s|^Exec=aerplay|Exec=$BIN|" "$HERE/data/$APP_ID.desktop" > "$DESKTOP"
-    cp "$HERE/data/$APP_ID.svg" "$ICON"
+    rm -f "$ICONS/scalable/apps/$APP_ID.svg"     # the icon before 0.1.3
+    cp -r "$HERE/data/icons/hicolor/." "$ICONS/"
+    refresh_icons
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$(dirname "$DESKTOP")" || true
 }
 
@@ -153,7 +160,7 @@ do_install() {
 
 do_uninstall() {
     rm -rf "$HOME_DIR"
-    rm -f "$BIN" "$DESKTOP" "$ICON"
+    rm -f "$BIN" "$DESKTOP" "$ICONS"/*/apps/"$APP_ID".*
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$(dirname "$DESKTOP")" || true
     say "Removed AerPlay. TV pairings and settings are kept in $CONFIG_DIR (./install.sh --purge removes them)."
 }
