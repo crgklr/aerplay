@@ -3,6 +3,8 @@
 Paste a link (or open a video file), and AerPlay opens the page with ads, popups, and redirects blocked, lists the
 videos it finds, and plays the one you pick on an Apple TV over AirPlay.
 
+![AerPlay with a video it found, ready to play on the TV](docs/screenshot.png)
+
 Run it with `aerplay`, or from the app grid.
 
 ## Install
