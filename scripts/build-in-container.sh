@@ -84,6 +84,8 @@ URL:            $URL
 AutoReqProv:    no
 Requires:       python(abi) = $PY
 Requires:       python3-gobject
+# The cairo typelib, which GTK needs and python3-gobject does not bring.
+Requires:       gobject-introspection
 Requires:       gtk4 >= 4.12
 Requires:       libadwaita >= 1.5
 Requires:       webkitgtk6.0

@@ -32,6 +32,9 @@
   <url type="bugtracker">https://github.com/crgklr/aerplay/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.1" date="2026-12-23">
+      <description><p>Fixes the window not opening on Fedora systems without gobject-introspection.</p></description>
+    </release>
     <release version="0.1.0" date="2026-12-23"/>
   </releases>
 </component>

@@ -24,7 +24,7 @@ DESKTOP="$DATA/applications/$APP_ID.desktop"
 ICON="$DATA/icons/hicolor/scalable/apps/$APP_ID.svg"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/aerplay"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/aerplay"
-SYSTEM_PKGS=(python3-gobject gtk4 libadwaita webkitgtk6.0)
+SYSTEM_PKGS=(python3-gobject gobject-introspection gtk4 libadwaita webkitgtk6.0)
 
 mode=install
 dev=no
