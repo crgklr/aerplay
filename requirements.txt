@@ -1,0 +1,7 @@
+# Installed into AerPlay's own venv by install.sh. The venv also sees the
+# system's PyGObject (GTK 4, libadwaita, WebKitGTK 6), which pip cannot build.
+pyatv>=0.18
+# srptools 2.0 made an argument keyword-only that pyatv 0.18 passes by
+# position, so every pairing fails with it.
+srptools<2
+yt-dlp[default]>=2026.12.12
