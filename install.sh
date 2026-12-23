@@ -11,6 +11,9 @@
 # venv for pyatv and yt-dlp), the `aerplay` command in ~/.local/bin, and an
 # app-grid entry that also opens video files. On Fedora, missing system
 # packages are installed (GNOME asks for your password).
+#
+# In the self-contained download (aerplay-<version>-x86_64.tar.gz) everything
+# the app needs is included, so nothing else is installed or downloaded.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -35,7 +38,7 @@ for arg in "$@"; do
         --no-deps) deps=no ;;
         --uninstall) mode=uninstall ;;
         --purge) mode=purge ;;
-        -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $arg (see --help)" >&2; exit 2 ;;
     esac
 done
@@ -115,7 +118,15 @@ write_desktop() {
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$(dirname "$DESKTOP")" || true
 }
 
-do_install() {
+install_bundle() {     # the self-contained download: the app and all it runs with, as they are
+    mkdir -p "$HOME_DIR" "$(dirname "$BIN")"
+    rm -rf "$APP_DIR" "$VENV"
+    mkdir "$APP_DIR"
+    cp -r "$HERE/aerplay" "$HERE/usr" "$APP_DIR/"
+    ln -sf "$APP_DIR/aerplay" "$BIN"
+}
+
+install_source() {
     [ -f "$HERE/aerplay/__main__.py" ] || die "run this from the AerPlay folder."
     if [ "$deps" = yes ]; then install_deps; fi
     check_system
@@ -129,9 +140,13 @@ do_install() {
         copy_app
         write_launcher "$APP_DIR"
     fi
+    "$VENV/bin/python" -c 'import pyatv, yt_dlp' || die "pyatv or yt-dlp did not install."
+}
+
+do_install() {
+    if [ -d "$HERE/usr/bundle" ]; then install_bundle; else install_source; fi
     write_desktop
     "$BIN" help >/dev/null 2>&1 || die "the installed aerplay command does not start; run 'aerplay help' to see why."
-    "$VENV/bin/python" -c 'import pyatv, yt_dlp' || die "pyatv or yt-dlp did not install."
     say "Installed. Run 'aerplay' or open AerPlay from the app grid; 'aerplay help' lists the commands."
     case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) warn "$HOME/.local/bin is not on your PATH; log out and back in, or add it." ;; esac
 }

@@ -1,5 +1,5 @@
 # Once a day: if yt-dlp has a new version (out for at least a day), release an
-# AerPlay that has it. release.yml builds and tries all three packages first; if
+# AerPlay that has it. release.yml builds and tries every download first; if
 # anything fails, nothing is released, an issue is opened, and the next day tries
 # again. The website's repositories pick the release up on their own daily run.
 name: Update yt-dlp

@@ -8,6 +8,7 @@ import sys
 import threading
 import time
 
+from . import bundle
 from .core import CONFIG_DIR, Core, Media, classify_url, url_ext
 
 COMMANDS = ("devices", "pair", "find", "play")
@@ -145,6 +146,8 @@ def cmd_pair(args):
 
 def find_on_page(core, url, wait):
     """Load the page in AerPlay's browser, unseen, and return the videos it finds, best first."""
+    if problem := bundle.sandbox_problem():
+        fail(problem)
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")

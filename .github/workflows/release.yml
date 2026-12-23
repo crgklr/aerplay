@@ -1,12 +1,13 @@
-# Builds the packages: Fedora 44 (.rpm), Debian 13 and Ubuntu 26.04 (.deb).
+# Builds the downloads: Fedora 44 (.rpm), Debian 13 and Ubuntu 26.04 (.deb), and
+# the self-contained AppImage (with its .zsync, for updaters) and .tar.gz.
 #
-# - Push a tag like v0.1.0: builds them, tries each in a fresh container, and
-#   attaches them to a GitHub Release with their checksums. The tag has to match
-#   the VERSION file.
+# - Push a tag like v0.1.0: builds them, tries each in a fresh container (the
+#   self-contained ones on four systems), and attaches them to a GitHub Release
+#   with their checksums. The tag has to match the VERSION file.
 # - Run it by hand (Actions → Release → Run workflow): the same without the
-#   release; the packages can be downloaded from the run.
+#   release; the downloads, and pictures of the tries, can be had from the run.
 # - update.yml calls it with a yt-dlp version: moves AerPlay to that yt-dlp, and
-#   only if every package builds and passes, commits, tags and releases it.
+#   only if every download builds and passes, commits, tags and releases it.
 name: Release
 
 on:
@@ -58,10 +59,74 @@ jobs:
             dist/*.rpm
             dist/*.deb
 
-  # One job makes the release, once every package is built and tried.
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: always()
+        with:
+          name: pictures-${{ matrix.target }}
+          path: dist/test
+
+  # The AppImage and the .tar.gz are the same files in two wrappings, made once.
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Move to the new yt-dlp
+        if: inputs.yt-dlp
+        env:
+          NEW: ${{ inputs.yt-dlp }}
+        run: scripts/update-yt-dlp.py --apply "$NEW"
+
+      - name: Package
+        run: scripts/package.sh portable
+
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: aerplay-portable
+          compression-level: 0
+          path: |
+            dist/*.AppImage
+            dist/*.zsync
+            dist/*.tar.gz
+
+  try-portable:
+    needs: portable
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [fedora44, debian13, ubuntu26.04, arch]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Move to the new yt-dlp
+        if: inputs.yt-dlp
+        env:
+          NEW: ${{ inputs.yt-dlp }}
+        run: scripts/update-yt-dlp.py --apply "$NEW"
+
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: aerplay-portable
+          path: dist
+
+      # Ubuntu's AppArmor also watches programs in containers; there it stops the AppImage's mount.
+      - name: Try both in fresh containers
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          sudo apparmor_parser -R /etc/apparmor.d/fusermount3 || true
+          scripts/test-package.sh ${{ matrix.target }} appimage
+          scripts/test-package.sh ${{ matrix.target }} tar.gz
+
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        if: always()
+        with:
+          name: pictures-portable-${{ matrix.target }}
+          path: dist/test
+
+  # One job makes the release, once every download is built and tried.
   release:
     if: startsWith(github.ref, 'refs/tags/v') || inputs.yt-dlp
-    needs: package
+    needs: [package, try-portable]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -77,6 +142,7 @@ jobs:
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           path: dist
+          pattern: aerplay-*
           merge-multiple: true
 
       # GitHub turns the ~ in a file name into a dot, so the names are changed before they are listed.
@@ -84,7 +150,7 @@ jobs:
         run: |
           cd dist
           for f in *~*; do mv "$f" "${f//\~/.}"; done
-          sha256sum *.rpm *.deb > SHA256SUMS
+          sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
 
       # Fails if main has moved on since the packages were built; tomorrow's run tries again.

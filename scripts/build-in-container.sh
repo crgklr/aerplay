@@ -125,6 +125,9 @@ cp -a $ROOT/. %{buildroot}/
 SPEC
     rpmbuild -bb --quiet --target x86_64 --define "_rpmdir /build/out" --define "_build_id_links none" /build/$APP.spec
     cp /build/out/x86_64/$APP-$VERSION-1.fc44.x86_64.rpm /dist/
+elif [ "$TARGET" = portable ]; then
+    # shellcheck source=scripts/portable.sh
+    . /src/scripts/portable.sh
 else
     say "deb"
     PACKAGE=${APP}_$VERSION-1~${TARGET}_amd64.deb

@@ -19,7 +19,34 @@ Run it with `aerplay`, or from the app grid.
 The Python libraries AerPlay needs (pyatv, yt-dlp and what they use) are inside the package, in
 `/usr/lib/aerplay/vendor`; everything else comes from your system.
 
-**yt-dlp goes stale quickly**, because sites change. In a package it is as new as the package, and
+**The AppImage** runs on other 64-bit Intel or AMD systems too, and installs nothing. Download it from
+the [newest release](https://github.com/crgklr/aerplay/releases/latest), then
+
+    chmod +x AerPlay-*-x86_64.AppImage
+    ./AerPlay-*-x86_64.AppImage
+
+It takes the same commands as `aerplay` below. AppImage updaters (Gear Lever, AppImageUpdate) find
+new versions by themselves and download only what changed.
+
+**The tar.gz** has the same files in a folder. Run `aerplay` in it as it is, or `./install.sh` to put
+AerPlay in `~/.local/share/aerplay`, the `aerplay` command in `~/.local/bin` and AerPlay in the app
+grid. `./install.sh --uninstall` removes it.
+
+These two bring their own GTK, WebKitGTK, GStreamer, Python and ffmpeg, all from Debian 13. From
+your system they need:
+
+- glibc 2.41 or newer (2025), and a desktop with a graphics driver and fonts. They are tried on
+  Fedora 44, Debian 13, Ubuntu 26.04 and Arch.
+- Permission to put web pages in a sandbox, which keeps a hostile page away from your files. AerPlay
+  opens no pages without it, and says so. On Ubuntu this takes the `bubblewrap` package, which its
+  desktop comes with. It does not work inside Docker, Flatpak or most other containers.
+- For the AppImage, FUSE (`fusermount3`, in the package `fuse3`). Without it, start the AppImage with
+  `--appimage-extract-and-run`, or use the tar.gz.
+
+They do not get your system's security updates. Each AerPlay release has the newest from Debian, so
+keep them up to date, or use a package where there is one.
+
+**yt-dlp goes stale quickly**, because sites change. In a download it is as new as the download, and
 does not update itself. Instead, a new AerPlay release is made automatically about a day after each
 yt-dlp release. If a site that used to work stops working, update AerPlay first.
 
@@ -33,12 +60,12 @@ WebKitGTK 6.0, PyGObject and ffmpeg:
 This puts the app in `~/.local/share/aerplay` with its own Python environment (pyatv and
 yt-dlp from `requirements.txt`; it sees the system's GTK, libadwaita and WebKitGTK), the
 `aerplay` command in `~/.local/bin`, and an app-grid entry that also opens video files. On
-Fedora it installs any missing system packages (`python3-gobject`, `gtk4`, `libadwaita`,
+Fedora it installs any missing system packages (`python3-gobject`, `gobject-introspection`, `gtk4`, `libadwaita`,
 `webkitgtk6.0`, and `ffmpeg-free` if no ffmpeg is present). Run it again to update; that also
 updates yt-dlp.
 
 On Fedora, RPM Fusion's ffmpeg plays more formats than `ffmpeg-free`. Reading YouTube also takes
-Node.js, which the packages recommend.
+Node.js, which the packages recommend; with the AppImage or tar.gz, install it yourself.
 
 | Command | Does |
 |---------|------|
@@ -71,6 +98,9 @@ shows a code, which is typed into the same dialog. Install AerPlay first, then:
 
     vlc/install.sh                          from this folder
     /usr/share/aerplay/vlc/install.sh       if AerPlay came as a package
+    ~/.local/share/aerplay/app/usr/share/aerplay/vlc/install.sh     if it came as the tar.gz
+
+(It does not find the AppImage.)
 
 That copies `aerplay.lua` to `~/.local/share/vlc/lua/extensions/`. Restart VLC if it was open.
 Run it again after an update; `--uninstall` removes it.
@@ -123,14 +153,18 @@ and prints what was found; it is how the app is tested off-screen (under `mutter
 
     scripts/package.sh fedora44             or debian13, ubuntu26.04; the package lands in dist/
     scripts/test-package.sh fedora44        installs it in a fresh container and tries it off-screen
+    scripts/package.sh portable             the AppImage and the tar.gz
+    scripts/test-package.sh arch appimage   tries one of them (or tar.gz) on a system, also arch
 
-Both need podman. Pushing a tag that matches `VERSION` (`v0.1.0`) builds, tries and releases all
-three. Add the release to `data/io.github.crgklr.aerplay.metainfo.xml` first.
+Both need podman. Pushing a tag that matches `VERSION` (`v0.1.0`) builds, tries and releases
+everything. Add the release to `data/io.github.crgklr.aerplay.metainfo.xml` first.
 
 ## License
 
 GPL-3.0-or-later; see [LICENSE](LICENSE). The libraries inside the packages keep their own
-licenses, which are included.
+licenses, which are included. In the AppImage and the tar.gz, so do GTK, WebKitGTK, ffmpeg and the
+rest: `usr/share/doc/aerplay/debian` has the license of each and, in `SOURCES.txt`, where to get its
+exact source.
 
 AerPlay is not affiliated with or endorsed by Apple. Apple TV and AirPlay are trademarks of Apple
 Inc., named here only to say what AerPlay works with.

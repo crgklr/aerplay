@@ -15,7 +15,7 @@ try:
     from gi.repository.GioUnix import DesktopAppInfo  # noqa: E402
 except (ImportError, ValueError):
     from gi.repository.Gio import DesktopAppInfo  # GLib before 2.80
-from . import filters  # noqa: E402
+from . import bundle, filters  # noqa: E402
 from .core import (CACHE_DIR, CONFIG_DIR, DATA_DIR, USER_AGENT, Core, Media,  # noqa: E402
                    classify_mime, classify_url, site_of, url_ext)
 
@@ -90,6 +90,7 @@ class AerPlayWindow(Adw.ApplicationWindow):
     # ---- web view ---------------------------------------------------------
 
     def _build_web(self):
+        bundle.prepare_web()
         self.session = WebKit.NetworkSession.new(os.path.join(DATA_DIR, "web"), os.path.join(CACHE_DIR, "web"))
         self.session.get_cookie_manager().set_persistent_storage(
             os.path.join(DATA_DIR, "cookies.sqlite"), WebKit.CookiePersistentStorage.SQLITE)
@@ -208,7 +209,9 @@ class AerPlayWindow(Adw.ApplicationWindow):
 
     def open_remote(self):
         try:
-            self._remote_app().launch([], self.get_display().get_app_launch_context())
+            context = self.get_display().get_app_launch_context()
+            bundle.restore_environment(context)
+            self._remote_app().launch([], context)
         except (AttributeError, GLib.Error):  # removed or broken since the button was shown
             self.toast("The remote could not be opened.")
 
@@ -911,6 +914,18 @@ class AerPlayWindow(Adw.ApplicationWindow):
         return False
 
 
+class NoSandboxWindow(Adw.ApplicationWindow):
+    """Shown instead of AerPlay's window where web pages could not be kept in their sandbox."""
+
+    def __init__(self, app, problem):
+        super().__init__(application=app, title="AerPlay", default_width=620, default_height=460)
+        page = Adw.StatusPage(icon_name="security-low-symbolic", title="AerPlay Cannot Open Web Pages Here",
+                              description=GLib.markup_escape_text(problem))
+        view = Adw.ToolbarView(content=page)
+        view.add_top_bar(Adw.HeaderBar())
+        self.set_content(view)
+
+
 class AerPlayApp(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
@@ -918,6 +933,10 @@ class AerPlayApp(Adw.Application):
 
     def window(self):
         win = self.get_active_window()
+        if not win:
+            bundle.add_icons(Gdk.Display.get_default())
+            if problem := bundle.sandbox_problem():
+                win = NoSandboxWindow(self, problem)
         if not win:
             self.core = Core(lambda fn, *args: GLib.idle_add(lambda: fn(*args) and False))
             self.core.start()
@@ -946,7 +965,7 @@ class AerPlayApp(Adw.Application):
             elif not arg.startswith("--"):
                 target = arg
         win = self.window()
-        if target:
+        if target and isinstance(win, AerPlayWindow):
             if "://" not in target and not target.startswith(("/", "~")):
                 local = os.path.join(command_line.get_cwd() or "", target)
                 if os.path.isfile(local):
