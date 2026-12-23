@@ -18,6 +18,7 @@ case "$TARGET" in
     *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
 mkdir -p "$HERE/dist/test"
+sed -n 's/^yt-dlp==//p' "$HERE/constraints.txt" > "$HERE/tests/yt-dlp-version"
 # WebKit puts each page in a sandbox of its own, which it can only set up inside a
 # container that is allowed to make namespaces.
 podman run --rm --shm-size=1g --security-opt label=disable --security-opt seccomp=unconfined \

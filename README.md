@@ -18,8 +18,8 @@ The Python libraries AerPlay needs (pyatv, yt-dlp and what they use) are inside 
 `/usr/lib/aerplay/vendor`; everything else comes from your system.
 
 **yt-dlp goes stale quickly**, because sites change. In a package it is as new as the package, and
-does not update itself: a new AerPlay release brings the new one. If a site that used to work
-stops working, update AerPlay first.
+does not update itself. Instead, a new AerPlay release is made automatically about a day after each
+yt-dlp release. If a site that used to work stops working, update AerPlay first.
 
 **From the source**, on any system with Python 3.11 or newer, GTK 4, libadwaita 1.5 or newer,
 WebKitGTK 6.0, PyGObject and ffmpeg:

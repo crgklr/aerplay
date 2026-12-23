@@ -1,0 +1,63 @@
+# Once a day: if yt-dlp has a new version (out for at least a day), release an
+# AerPlay that has it. release.yml builds and tries all three packages first; if
+# anything fails, nothing is released, an issue is opened, and the next day tries
+# again. The website's repositories pick the release up on their own daily run.
+name: Update yt-dlp
+
+on:
+  schedule:
+    - cron: "43 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: update-yt-dlp
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      new: ${{ steps.check.outputs.new }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - id: check
+        run: |
+          new=$(scripts/update-yt-dlp.py --check)
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+          echo "${new:-Nothing new}"
+
+      # GitHub turns off scheduled runs after 60 quiet days; this keeps them on.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update.yml/enable"
+
+  release:
+    needs: check
+    if: needs.check.outputs.new
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      yt-dlp: ${{ needs.check.outputs.new }}
+
+  report:
+    needs: [check, release]
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="The automatic yt-dlp update failed"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          open=$(gh issue list --state open --search "$title in:title" --json number -q '.[0].number')
+          if [ -n "$open" ]; then gh issue comment "$open" --body "Failed again: $url"
+          else gh issue create --title "$title" --body "Nothing was released. The run: $url"; fi

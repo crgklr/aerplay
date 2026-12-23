@@ -51,6 +51,21 @@ for kind in hls file; do
     grep -q "\"kind\": \"$kind\"" <<<"$found" || { echo "the $kind video was not found"; exit 1; }
 done
 
+say "yt-dlp reads a page"
+python3 -I - http://127.0.0.1:8000/ "$(cat /tests/yt-dlp-version)" <<'PY'
+import sys
+sys.path.insert(0, "/usr/lib/aerplay/vendor")
+import yt_dlp
+from yt_dlp.version import __version__
+url, want = sys.argv[1:]
+number = lambda v: [int(n) for n in v.split(".")]
+assert number(__version__) == number(want), f"packaged yt-dlp is {__version__}, not {want}"
+info = yt_dlp.YoutubeDL({"quiet": True, "skip_download": True}).extract_info(url, download=False)
+found = [f["url"] for e in (info.get("entries") or [info]) for f in e.get("formats") or [e]]
+assert any("clip.mp4" in u for u in found), found
+print("yt-dlp", __version__, "found", *found)
+PY
+
 say "The window"
 aerplay &
 app=$!

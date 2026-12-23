@@ -5,12 +5,19 @@
 #   the VERSION file.
 # - Run it by hand (Actions → Release → Run workflow): the same without the
 #   release; the packages can be downloaded from the run.
+# - update.yml calls it with a yt-dlp version: moves AerPlay to that yt-dlp, and
+#   only if every package builds and passes, commits, tags and releases it.
 name: Release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      yt-dlp:
+        type: string
+        required: true
 
 # Read-only, except the one job that makes the release.
 permissions:
@@ -28,6 +35,12 @@ jobs:
       - name: The tag matches VERSION
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "$GITHUB_REF_NAME" = "v$(cat VERSION)"
+
+      - name: Move to the new yt-dlp
+        if: inputs.yt-dlp
+        env:
+          NEW: ${{ inputs.yt-dlp }}
+        run: scripts/update-yt-dlp.py --apply "$NEW"
 
       - name: Package
         run: scripts/package.sh ${{ matrix.target }}
@@ -47,12 +60,20 @@ jobs:
 
   # One job makes the release, once every package is built and tried.
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || inputs.yt-dlp
     needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Move to the new yt-dlp
+        if: inputs.yt-dlp
+        env:
+          NEW: ${{ inputs.yt-dlp }}
+        run: scripts/update-yt-dlp.py --apply "$NEW"
+
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
           path: dist
@@ -61,10 +82,25 @@ jobs:
       - name: Checksums
         run: cd dist && sha256sum *.rpm *.deb > SHA256SUMS && cat SHA256SUMS
 
+      # Fails if main has moved on since the packages were built; tomorrow's run tries again.
+      - name: Commit and tag the new version
+        if: inputs.yt-dlp
+        env:
+          NEW: ${{ inputs.yt-dlp }}
+        run: |
+          git config user.name AerSuite
+          git config user.email noreply@aersuite.github.io
+          git commit -qam "Update yt-dlp to $NEW"
+          git tag "v$(cat VERSION)"
+          git push --atomic origin "HEAD:$GITHUB_REF_NAME" "v$(cat VERSION)"
+
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          NEW: ${{ inputs.yt-dlp }}
         run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "AerPlay ${GITHUB_REF_NAME#v}" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          tag="v$(cat VERSION)"
+          if [ -n "$NEW" ]; then notes=(--notes "Updates yt-dlp, which reads video sites, to $NEW."); else notes=(--generate-notes); fi
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --verify-tag --title "AerPlay ${tag#v}" "${notes[@]}"
+          gh release upload "$tag" dist/* --clobber

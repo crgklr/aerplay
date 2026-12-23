@@ -48,7 +48,7 @@ chmod 755 "$ROOT/usr/bin/$APP"
 
 say "Python libraries"
 python3 -m pip install --quiet --disable-pip-version-check --root-user-action=ignore --no-compile \
-    --ignore-installed --target "$LIB/vendor" -r /src/requirements.txt
+    --ignore-installed --target "$LIB/vendor" -r /src/requirements.txt -c /src/constraints.txt
 rm -rf "$LIB/vendor/bin" "$LIB/vendor/share"
 python3 -m pip list --path "$LIB/vendor" --disable-pip-version-check
 if [ "$TARGET" = fedora44 ]; then LICENSES=$ROOT/usr/share/licenses/$APP; else LICENSES=$ROOT/usr/share/doc/$APP; fi

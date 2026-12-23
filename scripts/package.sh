@@ -4,8 +4,7 @@
 #   scripts/package.sh fedora44|debian13|ubuntu26.04
 #
 # The package lands in dist/. Needs podman and an internet connection. The Python
-# libraries that go inside (requirements.txt) are the newest that fit, so building
-# again also brings a newer yt-dlp.
+# libraries that go inside are the exact versions in constraints.txt.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)
