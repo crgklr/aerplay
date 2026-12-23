@@ -19,7 +19,9 @@ HOME_DIR="$DATA/aerplay"
 APP_DIR="$HOME_DIR/app"
 VENV="$HOME_DIR/venv"
 BIN="$HOME/.local/bin/aerplay"
-DESKTOP="$DATA/applications/io.github.aersuite.aerplay.desktop"
+APP_ID=io.github.aersuite.aerplay
+DESKTOP="$DATA/applications/$APP_ID.desktop"
+ICON="$DATA/icons/hicolor/scalable/apps/$APP_ID.svg"
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/aerplay"
 CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/aerplay"
 SYSTEM_PKGS=(python3-gobject gtk4 libadwaita webkitgtk6.0)
@@ -99,27 +101,17 @@ write_launcher() {
     cat > "$BIN.tmp" <<SH
 #!/bin/sh
 # AerPlay launcher, written by install.sh. Stays in the caller's folder so
-# "aerplay movie.mkv" finds the file.
-PYTHONPATH="$src\${PYTHONPATH:+:\$PYTHONPATH}" exec "$VENV/bin/python" -m aerplay "\$@"
+# "aerplay movie.mkv" finds the file; -P keeps Python from importing code from there.
+PYTHONPATH="$src\${PYTHONPATH:+:\$PYTHONPATH}" exec "$VENV/bin/python" -P -m aerplay "\$@"
 SH
     chmod +x "$BIN.tmp"
     mv -f "$BIN.tmp" "$BIN"
 }
 
 write_desktop() {
-    mkdir -p "$(dirname "$DESKTOP")"
-    cat > "$DESKTOP" <<DESK
-[Desktop Entry]
-Type=Application
-Name=AerPlay
-Comment=Play web video on an Apple TV, without the ads
-Exec=$BIN %U
-Icon=applications-multimedia
-Terminal=false
-Categories=AudioVideo;Video;Network;
-MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/mp2t;video/x-msvideo;video/mpeg;video/x-m4v;
-StartupWMClass=io.github.aersuite.aerplay
-DESK
+    mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
+    sed "s|^Exec=aerplay|Exec=$BIN|" "$HERE/data/$APP_ID.desktop" > "$DESKTOP"
+    cp "$HERE/data/$APP_ID.svg" "$ICON"
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$(dirname "$DESKTOP")" || true
 }
 
@@ -146,7 +138,7 @@ do_install() {
 
 do_uninstall() {
     rm -rf "$HOME_DIR"
-    rm -f "$BIN" "$DESKTOP"
+    rm -f "$BIN" "$DESKTOP" "$ICON"
     command -v update-desktop-database >/dev/null && update-desktop-database -q "$(dirname "$DESKTOP")" || true
     say "Removed AerPlay. TV pairings and settings are kept in $CONFIG_DIR (./install.sh --purge removes them)."
 }
