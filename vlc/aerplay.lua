@@ -17,7 +17,7 @@ local function find_aerplay()
   return own
 end
 
-local AERPLAY = find_aerplay()
+local AERPLAY                     -- found when the extension opens: VLC lists extensions without os and io
 local dialog, picker, status
 local tvs = {}                    -- what the dropdown lists, in order
 local pairing = nil               -- while a TV is showing its code: { tv, pipe, errors, widgets }
@@ -172,6 +172,7 @@ local function play_on_tv()
 end
 
 function activate()
+  AERPLAY = find_aerplay()
   dialog = vlc.dialog("Play on Apple TV")
   dialog:add_label("TV:", 1, 1, 1, 1)
   picker = dialog:add_dropdown(2, 1, 2, 1)
