@@ -79,8 +79,13 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # GitHub turns the ~ in a file name into a dot, so the names are changed before they are listed.
       - name: Checksums
-        run: cd dist && sha256sum *.rpm *.deb > SHA256SUMS && cat SHA256SUMS
+        run: |
+          cd dist
+          for f in *~*; do mv "$f" "${f//\~/.}"; done
+          sha256sum *.rpm *.deb > SHA256SUMS
+          cat SHA256SUMS
 
       # Fails if main has moved on since the packages were built; tomorrow's run tries again.
       - name: Commit and tag the new version
