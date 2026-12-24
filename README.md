@@ -94,7 +94,11 @@ Reading a page loads it in AerPlay's browser without showing a window (`aerplay/
 
 The extension in [`vlc/`](vlc) adds **View > Play on Apple TV (AerPlay)** to VLC. Pick a TV and
 the video VLC has open carries on there from the same moment. A TV that has never been paired
-shows a code, which is typed into the same dialog. Install AerPlay first, then:
+shows a code, which is typed into the same dialog.
+
+AerPlay offers it on its start page when VLC is installed: press **Add to VLC**, and restart VLC if
+it was open. Nothing is added unasked, the offer is made once, and AerPlay keeps an extension that
+was added up to date. The same by hand, or to remove it with `--uninstall`:
 
     vlc/install.sh                          from this folder
     /usr/share/aerplay/vlc/install.sh       if AerPlay came as a package
@@ -102,8 +106,7 @@ shows a code, which is typed into the same dialog. Install AerPlay first, then:
 
 (It does not find the AppImage.)
 
-That copies `aerplay.lua` to `~/.local/share/vlc/lua/extensions/`. Restart VLC if it was open.
-Run it again after an update; `--uninstall` removes it.
+Either way, `aerplay.lua` goes to `~/.local/share/vlc/lua/extensions/`.
 
 It needs VLC 3 from your distribution with its Lua plugin (Fedora: `vlc` and `vlc-plugin-lua`).
 The Flatpak VLC cannot run AerPlay from inside its sandbox. VLC 3 extensions have no sliders or

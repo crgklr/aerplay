@@ -15,7 +15,7 @@ try:
     from gi.repository.GioUnix import DesktopAppInfo  # noqa: E402
 except (ImportError, ValueError):
     from gi.repository.Gio import DesktopAppInfo  # GLib before 2.80
-from . import bundle, filters  # noqa: E402
+from . import bundle, filters, vlc  # noqa: E402
 from .core import (CACHE_DIR, CONFIG_DIR, DATA_DIR, USER_AGENT, Core, Media,  # noqa: E402
                    classify_mime, classify_url, site_of, url_ext)
 
@@ -27,6 +27,7 @@ CSS = """
 .found-panel { background: @window_bg_color; }
 .now-playing { background: @headerbar_bg_color; padding: 8px 14px; }
 .now-playing .title { font-weight: 600; }
+.vlc-offer { padding: 14px 16px; }
 .shield { font-variant-numeric: tabular-nums; }
 """
 
@@ -287,7 +288,11 @@ class AerPlayWindow(Adw.ApplicationWindow):
         paste.connect("clicked", lambda _b: self.paste_and_go())
         status.set_child(paste)
         self.stack = Gtk.Stack(vexpand=True)
-        self.stack.add_named(status, "empty")
+        start = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        status.set_vexpand(True)
+        start.append(status)
+        start.append(self._build_vlc_offer())
+        self.stack.add_named(start, "empty")
         overlay = Gtk.Overlay(child=self.web)
         self.progress.set_valign(Gtk.Align.START)
         overlay.add_overlay(self.progress)
@@ -360,6 +365,62 @@ class AerPlayWindow(Adw.ApplicationWindow):
         drop.connect("drop", self.on_drop)
         self.add_controller(drop)
         self.connect("close-request", self.on_close)
+
+    # ---- VLC --------------------------------------------------------------
+
+    def _build_vlc_offer(self):
+        """A card on the start page that offers to add AerPlay to VLC. Nothing is added unasked."""
+        try:
+            vlc.refresh()
+        except OSError as err:
+            print(f"aerplay: the VLC extension could not be updated: {err}")
+        themed = Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon("vlc")
+        icon = Gtk.Image(icon_name="vlc" if themed else "video-x-generic-symbolic", pixel_size=40)
+        self.vlc_title = Gtk.Label(label="Watching something in VLC?", xalign=0, wrap=True)
+        self.vlc_title.add_css_class("heading")
+        self.vlc_text = Gtk.Label(label="Add AerPlay to VLC and send whatever is playing there to your Apple TV.",
+                                  xalign=0, wrap=True)
+        self.vlc_text.add_css_class("dim-label")
+        labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        labels.append(self.vlc_title)
+        labels.append(self.vlc_text)
+        self.vlc_button = Gtk.Button(label="Add to VLC", valign=Gtk.Align.CENTER)
+        self.vlc_button.connect("clicked", lambda _b: self.add_to_vlc())
+        self.vlc_close = self._flat("window-close-symbolic", "No thanks", lambda _b: self.end_vlc_offer())
+        self.vlc_close.add_css_class("circular")
+        card = Gtk.Box(spacing=14)
+        card.add_css_class("card")
+        card.add_css_class("vlc-offer")
+        for part in (icon, labels, self.vlc_button, self.vlc_close):
+            card.append(part)
+        self.vlc_offer = Adw.Clamp(maximum_size=640, child=card, margin_top=12, margin_bottom=24, margin_start=12,
+                                   margin_end=12, visible=not self.config.get("vlc_offered") and vlc.can_add())
+        return self.vlc_offer
+
+    def add_to_vlc(self):
+        if vlc.added():     # the button says Done by now
+            self.end_vlc_offer()
+            return
+        try:
+            vlc.add()
+        except OSError as err:
+            self.toast(f"AerPlay could not be added to VLC: {err.strerror}")
+            return
+        self.remember_vlc_offer()
+        self.vlc_title.set_label("AerPlay is in VLC")
+        self.vlc_text.set_label("In VLC, open the View menu and choose Play on Apple TV (AerPlay). "
+                                "If VLC is open now, restart it first.")
+        self.vlc_button.set_label("Done")
+        self.vlc_close.set_visible(False)
+
+    def end_vlc_offer(self):
+        self.remember_vlc_offer()
+        self.vlc_offer.set_visible(False)
+
+    def remember_vlc_offer(self):
+        """It is made once: whoever says no, or removes the extension later, is not asked again."""
+        self.config["vlc_offered"] = True
+        save_config(self.config)
 
     @staticmethod
     def _flat(icon, tip, handler):

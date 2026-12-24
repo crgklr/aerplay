@@ -32,6 +32,9 @@
   <url type="bugtracker">https://github.com/crgklr/aerplay/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.6" date="2026-12-24">
+      <description><p>The start page offers to add AerPlay to VLC, with one button.</p></description>
+    </release>
     <release version="0.1.5" date="2026-12-24">
       <description><p>Tidying inside; nothing looks or works differently.</p></description>
     </release>

@@ -92,7 +92,7 @@ copy_app() {
     local tmp="$HOME_DIR/app.new"
     rm -rf "$tmp"
     mkdir -p "$tmp"
-    cp -r "$HERE/aerplay" "$tmp/"
+    cp -r "$HERE/aerplay" "$HERE/vlc" "$tmp/"
     find "$tmp" -name __pycache__ -prune -exec rm -rf {} +
     rm -rf "$APP_DIR"
     mv "$tmp" "$APP_DIR"
