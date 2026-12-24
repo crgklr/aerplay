@@ -1,6 +1,7 @@
 """A live stream survives the site's failures without anyone touching the computer."""
 import asyncio
 import os
+import shutil
 import tempfile
 import time
 import types
@@ -258,6 +259,7 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
         plays, outcome = await self.cast(script)
         self.assertEqual((plays[1:], outcome), ([("http://video", 0)], [None]))
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "the build containers have no ffmpeg; the packages require it")
     async def test_notice_lasts_and_cleans_up(self):
         notice = core.Session(core.Media(url=core.NOTICE), "")
         path = await self.core._repeat_notice(notice)
