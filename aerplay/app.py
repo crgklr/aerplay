@@ -376,9 +376,9 @@ class AerPlayWindow(Adw.ApplicationWindow):
             print(f"aerplay: the VLC extension could not be updated: {err}")
         themed = Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon("vlc")
         icon = Gtk.Image(icon_name="vlc" if themed else "video-x-generic-symbolic", pixel_size=40)
-        self.vlc_title = Gtk.Label(label="Watching something in VLC?", xalign=0, wrap=True)
+        self.vlc_title = Gtk.Label(label="AerPlay works in VLC, too!", xalign=0, wrap=True)
         self.vlc_title.add_css_class("heading")
-        self.vlc_text = Gtk.Label(label="Add AerPlay to VLC and send whatever is playing there to your Apple TV.",
+        self.vlc_text = Gtk.Label(label="Add it with one click, and send videos from VLC straight to your Apple TV.",
                                   xalign=0, wrap=True)
         self.vlc_text.add_css_class("dim-label")
         labels = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
