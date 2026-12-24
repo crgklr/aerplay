@@ -9,6 +9,7 @@ import asyncio
 import logging
 import plistlib
 import re
+import time
 from uuid import uuid4
 
 from pyatv.auth.hap_channel import setup_channel
@@ -71,12 +72,16 @@ class QueuePlayer:
         self.session = str(uuid4()).upper()
         self.stream = "1"
         self.changed = asyncio.Event()
-        self.started = self.finished = False
+        self.started = self.finished = self.paused = False
+        self.starved = None     # when the TV ran out of video, while it still has none
         self.error = None
         self.connection = self.events = None
 
-    async def play(self, url, position=0):
-        """Play url and return when it ends or someone stops it on the TV."""
+    async def play(self, url, position=0, watch=None):
+        """Play url and return when it ends or someone stops it on the TV.
+
+        watch(self) is called about once a second and may raise to give up on this attempt.
+        """
         feedback = None
         try:
             self.connection = await http_connect(str(self.conf.address), self.service.port)
@@ -85,7 +90,7 @@ class QueuePlayer:
                 await self._open(timing.port)
                 feedback = asyncio.ensure_future(self._feedback())
                 await self._queue(url, position)
-                await self._until_over()
+                await self._until_over(watch)
         finally:
             if feedback:
                 feedback.cancel()
@@ -165,12 +170,20 @@ class QueuePlayer:
             raise PlaybackError(f"the TV would not start the video ({code})")
 
     def _on_event(self, message):
+        if message.get("type") == "notification":
+            if message.get("name") == "playbackBufferEmpty":
+                self.starved = self.starved or time.monotonic()
+            elif message.get("name") == "playbackLikelyToKeepUp" and message.get("value"):
+                self.starved = None
+            return
         if message.get("type") != "playbackState":
             return
         params = message.get("params") or message
         state = params.get("playbackState") or message.get("name")
+        self.paused = state == "paused"
         if state == "playing":
             self.started = True
+            self.starved = None
         elif state == "stopped":
             reason = params.get("reason") or message.get("reason")
             if self.started or reason == "ended":
@@ -184,7 +197,7 @@ class QueuePlayer:
         return self.connection.transport is None or self.connection.transport.is_closing() \
             or self.events.transport is None or self.events.transport.is_closing()
 
-    async def _until_over(self):
+    async def _until_over(self, watch):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + START_TIMEOUT
         while not self.finished:
@@ -196,6 +209,8 @@ class QueuePlayer:
                 raise PlaybackError("the TV closed the connection before the video started")
             if not self.started and loop.time() > deadline:
                 raise PlaybackError("the TV did not start the video")
+            if watch:
+                watch(self)
             self.changed.clear()
             try:
                 await asyncio.wait_for(self.changed.wait(), 1)

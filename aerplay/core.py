@@ -48,9 +48,26 @@ READ_AHEAD_BYTES = 200_000_000    # ...unless that much is already waiting in me
 VIDEO_COPY = {"h264", "hevc"}
 AUDIO_COPY = {"aac", "ac3", "eac3"}
 AUDIO_DIRECT = AUDIO_COPY | {"mp3", "alac"}
+STALLED = 12            # seconds a live stream may stand still, the TV asking for nothing, before a restart
+SOURCE_PATIENCE = 90    # seconds without anything new from the site before a live stream is given up
+VARIANT_PATIENCE = 5    # seconds the site gets to hand over another quality while one is playing
+NOTICE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "source-stopped.mp4")     # a 30-second loop
+NOTICE_TIMES = 10       # how often it goes round: 5 minutes
 
 
 LOG = logging.getLogger(__name__)
+
+
+class Stalled(Exception):
+    """The TV ran out of a live stream and has stopped asking for more."""
+
+    def __init__(self):
+        super().__init__("the stream kept freezing on the TV")
+
+
+class SourceStopped(Exception):
+    def __init__(self):
+        super().__init__("no more video is coming from the source")
 
 
 def carry_over_settings():
@@ -192,6 +209,8 @@ class Session:
         self.index = {}           # segment url -> (playlist url, position)
         self.fetches = {}         # segment url -> task downloading it ahead of the TV
         self.live = {}            # playlist url -> LiveList holding a reserve of it
+        self.variants = set()     # playlist urls that are qualities of the same video
+        self.asked = time.monotonic()       # when the TV last fetched anything
 
     def proxied(self, url, name):
         enc = base64.urlsafe_b64encode(url.encode()).decode().rstrip("=")
@@ -267,6 +286,7 @@ def rewrite_playlist(text, base_url, session):
         if master:
             if pending:
                 variants.append((pending, session.proxied(target, "variant.m3u8")))
+                session.variants.add(target)
                 pending = None
             continue
         ext = url_ext(target)
@@ -794,12 +814,29 @@ class Core:
         held.start(text, base)
         return held
 
+    def _playing_variant(self, session, url):
+        """The live quality the TV is on, if url is another quality of the same video."""
+        if url not in session.variants:
+            return None
+        others = [held for other, held in session.live.items()
+                  if other != url and other in session.variants and held.ready and (held.running or held.ended)]
+        return max(others, key=lambda held: held.asked, default=None)
+
+    async def _stay(self, session, url, held):
+        """The site will not hand over this quality. The TV gives up for good when told so, and gets
+        the quality it was on instead, now and whenever it asks for this one again."""
+        LOG.debug("live: another quality was refused, the TV stays on the one it has")
+        session.live[url] = held
+        return web.Response(text=await held.text(), content_type="application/vnd.apple.mpegurl",
+                            headers={"Cache-Control": "no-cache"})
+
     async def _serve_proxied(self, request):
         session = self.sessions.get(request.match_info["token"])
         if not session:
             raise web.HTTPNotFound()
         if request.remote not in session.clients:
             raise web.HTTPForbidden()
+        session.asked = time.monotonic()
         enc, name = request.match_info["enc"], request.match_info["name"]
         try:
             url = base64.urlsafe_b64decode(enc + "=" * (-len(enc) % 4)).decode()
@@ -834,11 +871,18 @@ class Core:
                 return web.Response(status=data)
             return self._segment_response(data, url)
 
-        upstream = await self._open(session, url, {"Range": ranged} if ranged else None)
+        playing = self._playing_variant(session, url)
+        opening = self._open(session, url, {"Range": ranged} if ranged else None)
+        try:
+            upstream = await (asyncio.wait_for(opening, VARIANT_PATIENCE) if playing else opening)
+        except asyncio.TimeoutError:
+            upstream = None
         if upstream is None or upstream.status >= 400:
             status = upstream.status if upstream is not None else 502
             if upstream is not None:
                 upstream.close()
+            if playing:
+                return await self._stay(session, url, playing)
             if url in session.playlists:            # a playlist refresh failed: the last one keeps the TV going
                 return web.Response(text=session.playlists[url], content_type="application/vnd.apple.mpegurl",
                                     headers={"Cache-Control": "no-cache"})
@@ -847,7 +891,11 @@ class Core:
             try:
                 first = await upstream.content.readany()
             except (aiohttp.ClientError, asyncio.TimeoutError):
+                if playing:
+                    return await self._stay(session, url, playing)
                 return web.Response(status=502)
+            if playing and not first.lstrip(b"\xef\xbb\xbf \r\n\t").startswith(b"#EXTM3U"):
+                return await self._stay(session, url, playing)      # an error page, politely marked 200
             if first.lstrip(b"\xef\xbb\xbf \r\n\t").startswith(b"#EXTM3U"):
                 try:
                     body = first + await upstream.content.read()
@@ -860,6 +908,9 @@ class Core:
                 if is_live(text):
                     held = session.live.get(url) or self._hold_live(session, url, text, str(upstream.url))
                     text = await held.text()
+                    if not text and playing:        # it lists video, but every piece is refused
+                        held.close()
+                        return await self._stay(session, url, playing)
                     return web.Response(text=text, content_type="application/vnd.apple.mpegurl",
                                         headers={"Cache-Control": "no-cache"}) if text else web.Response(status=502)
                 if body is not None:
@@ -976,6 +1027,19 @@ class Core:
         conf = self.confs[device_id]
         self.position = int(position)
         self.player = None
+        session = next(iter(self.sessions.values()), None)
+        live = bool(session and session.media.live)
+
+        def watch(player):
+            """Notice a live stream that has stopped for good while the TV just shows a spinner."""
+            if not live or not player.started or player.paused or not player.starved:
+                return
+            now = time.monotonic()
+            if session.live and now - max(h.latest for h in session.live.values()) > SOURCE_PATIENCE:
+                raise SourceStopped()
+            if now - max(player.starved, session.asked) > STALLED:
+                raise Stalled()
+
         atv = await pyatv.connect(conf, self.loop, protocol=Protocol.AirPlay, storage=self.storage)
         self.atv = atv
 
@@ -987,9 +1051,9 @@ class Core:
                 try:
                     if airplay.needs_queue(conf):
                         self.player = airplay.QueuePlayer(conf)
-                        await self.player.play(url, self.position)
+                        await self.player.play(url, 0 if live else self.position, watch)
                     else:
-                        await atv.stream.play_url(url, position=self.position)
+                        await atv.stream.play_url(url, position=0 if live else self.position)
                     error = None
                     break
                 except asyncio.CancelledError:
@@ -997,6 +1061,15 @@ class Core:
                 except PlaybackError as err:    # the TV said no: asking again changes nothing
                     error = err
                     break
+                except SourceStopped as err:
+                    error = err
+                    break
+                except Stalled as err:
+                    LOG.debug("live: the TV stopped asking for video, starting it again")
+                    error = err
+                    if not await self._source_alive(session):
+                        error = SourceStopped()
+                        break
                 except Exception as err:  # noqa: BLE001 - shown to the user
                     error = err
                 if self.atv is not atv:
@@ -1016,10 +1089,55 @@ class Core:
                     error = err
                     break
             if self.atv is atv:
-                self.atv = None
                 atv.close()
+                if isinstance(error, SourceStopped):
+                    await self._show_notice(conf, session)
+                self.atv = None
                 self.notify(ended, error)
         self.play_task = asyncio.ensure_future(runner())
+
+    async def _source_alive(self, session):
+        """Wait for the site to send something new; False if it does not within SOURCE_PATIENCE."""
+        while session.live:
+            held = max(session.live.values(), key=lambda h: h.latest)
+            quiet = time.monotonic() - held.latest
+            if quiet < STALLED:
+                break
+            if quiet > SOURCE_PATIENCE:
+                return False
+            held.asked = time.monotonic()       # keep following the list on the TV's behalf
+            await asyncio.sleep(1)
+        return True
+
+    async def _show_notice(self, conf, session):
+        """Say on the TV that no more video is coming, so nobody has to go to the computer to find out."""
+        notice = Session(Media(url=NOTICE, source="local", kind="file"), session.base)
+        notice.clients = session.clients
+        self.sessions[notice.token] = notice
+        try:
+            notice.media.url = await self._repeat_notice(notice)
+            await asyncio.wait_for(airplay.QueuePlayer(conf).play(
+                f"{notice.base}/{notice.token}/file/video.mp4"), 30 * NOTICE_TIMES + 60)
+        except Exception as err:  # noqa: BLE001 - a courtesy, nothing depends on it
+            LOG.debug("notice: %r", err)
+        finally:
+            self.sessions.pop(notice.token, None)
+            notice.close()
+
+    async def _repeat_notice(self, notice):
+        """The loop as one long video, so that the TV has no seam to stumble over. Copied, not converted."""
+        notice.dir = os.path.join(CACHE_DIR, "sessions", notice.token)
+        os.makedirs(notice.dir)
+        path = os.path.join(notice.dir, "notice.mp4")
+        try:
+            notice.proc = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-loglevel", "error", "-nostdin", "-stream_loop", str(NOTICE_TIMES - 1), "-i", NOTICE,
+                "-c", "copy", "-movflags", "+faststart", path)
+            if await asyncio.wait_for(notice.proc.wait(), 20) == 0:
+                return path
+        except (OSError, asyncio.TimeoutError) as err:
+            LOG.debug("notice: not repeated: %r", err)
+        return NOTICE                           # once is better than not at all
 
     async def stop(self, keep_sessions=False):
         atv, task = self.atv, self.play_task

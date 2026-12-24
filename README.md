@@ -166,5 +166,9 @@ licenses, which are included. In the AppImage and the tar.gz, so do GTK, WebKitG
 rest: `usr/share/doc/aerplay/debian` has the license of each and, in `SOURCES.txt`, where to get its
 exact source.
 
+The message on the TV is made from works in the public domain (CC0), with thanks: Venus by the Musée
+Saint-Raymond, Toulouse; Olympus Mytikas from Skala by Melkov and Hike395; Cumulus congestus over
+Gåseberg 4 by W.carter; and a sky by Poly Haven.
+
 AerPlay is not affiliated with or endorsed by Apple. Apple TV and AirPlay are trademarks of Apple
 Inc., named here only to say what AerPlay works with.

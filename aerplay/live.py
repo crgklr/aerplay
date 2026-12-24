@@ -81,7 +81,7 @@ class LiveList:
         self.ended = False
         self.offered = False            # the TV has been given a list
         self.changed = asyncio.Event()
-        self.asked = time.monotonic()
+        self.asked = self.latest = time.monotonic()     # the TV's last request, the site's last piece
         self.task = None
 
     def start(self, text, base):
@@ -145,6 +145,7 @@ class LiveList:
                 piece.tags = ["#EXT-X-DISCONTINUITY"]
             self.gap = False
             self.ready.append(piece)
+            self.latest = time.monotonic()
         total, size = sum(p.length for p in self.ready), sum(len(p.data) for p in self.ready)
         while len(self.ready) > 4 and (total - self.ready[0].length > KEEP or size > KEEP_BYTES):
             old = self.ready.pop(0)
