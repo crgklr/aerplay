@@ -50,7 +50,7 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        for name in ("CONFIG_DIR", "CACHE_DIR", "DATA_DIR", "OLD_CONFIG_DIR"):
+        for name in ("CONFIG_DIR", "CACHE_DIR", "DATA_DIR"):
             self.patch(core, name, os.path.join(folder.name, name))
         self.site = Site()
         app = web.Application()

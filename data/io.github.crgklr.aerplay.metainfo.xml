@@ -32,6 +32,9 @@
   <url type="bugtracker">https://github.com/crgklr/aerplay/issues</url>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.5" date="2026-12-24">
+      <description><p>Tidying inside; nothing looks or works differently.</p></description>
+    </release>
     <release version="0.1.4" date="2026-12-24">
       <description><p>Live streams keep going when the site refuses a change of quality, and start again by themselves when the TV freezes. When a stream is really gone, the TV says so.</p></description>
     </release>

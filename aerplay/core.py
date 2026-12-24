@@ -29,7 +29,6 @@ from .unwrap import ts_codecs, ts_offset, unwrap
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "aerplay")
 CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "aerplay")
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")), "aerplay")
-OLD_CONFIG_DIR = os.path.join(os.path.dirname(CONFIG_DIR), "nixplay")    # what AerPlay was called before
 
 # Sites hand Safari plain HLS and H.264, which is exactly what an Apple TV plays.
 USER_AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 "
@@ -68,19 +67,6 @@ class Stalled(Exception):
 class SourceStopped(Exception):
     def __init__(self):
         super().__init__("no more video is coming from the source")
-
-
-def carry_over_settings():
-    """On the first run, copy the pairings and settings of the app's earlier name. The old ones stay."""
-    if os.path.lexists(CONFIG_DIR) or not os.path.isdir(OLD_CONFIG_DIR):
-        return
-    partial = f"{CONFIG_DIR}.{os.getpid()}.tmp"
-    try:
-        shutil.copytree(OLD_CONFIG_DIR, partial)
-        os.rename(partial, CONFIG_DIR)      # all of it or nothing
-    except OSError as err:
-        shutil.rmtree(partial, ignore_errors=True)
-        LOG.warning("The earlier settings could not be copied: %s", err)
 
 
 def start_log():
@@ -338,7 +324,6 @@ class Core:
         self.position = 0         # last position the TV reported, for picking up after a drop
         self.probe_gate = None
         self.ready = threading.Event()
-        carry_over_settings()
         for d in (CONFIG_DIR, CACHE_DIR, DATA_DIR):
             os.makedirs(d, exist_ok=True)
         shutil.rmtree(os.path.join(CACHE_DIR, "sessions"), ignore_errors=True)
