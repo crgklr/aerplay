@@ -147,7 +147,8 @@ which opens the window and plays unasked.
   position. The laptop is kept awake while a video plays. Each Apple TV asks for a
   one-time code the first time.
 
-Services with copy protection (DRM), such as Netflix, do not work.
+Services with copy protection (DRM), such as Netflix, do not work. Neither do sites that encrypt
+their video for their own player alone; AerPlay says so next to a grayed-out Play button.
 
 `tools/drive.py URL OUT.png [SECONDS] [--serve] [--net] [--dump JS] [--js JS]` loads a page
 and prints what was found; it is how the app is tested off-screen (under `mutter --headless`).

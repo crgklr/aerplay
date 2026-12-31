@@ -38,6 +38,9 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.8" date="2026-12-31">
+      <description><p>Streams that a site scrambles for its own player are marked before you press Play, with a grayed-out button and the reason, and are listed after the ones that can play.</p></description>
+    </release>
     <release version="0.1.7" date="2026-12-24">
       <description><p>A picture for app stores such as Discover and GNOME Software.</p></description>
     </release>

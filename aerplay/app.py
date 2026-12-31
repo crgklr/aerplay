@@ -16,7 +16,7 @@ try:
 except (ImportError, ValueError):
     from gi.repository.Gio import DesktopAppInfo  # GLib before 2.80
 from . import bundle, filters, vlc  # noqa: E402
-from .core import (CACHE_DIR, CONFIG_DIR, DATA_DIR, USER_AGENT, Core, Media,  # noqa: E402
+from .core import (CACHE_DIR, CONFIG_DIR, DATA_DIR, USER_AGENT, Core, Media, Scrambled,  # noqa: E402
                    classify_mime, classify_url, site_of, url_ext)
 
 APP_ID = "io.github.crgklr.aerplay"
@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 CSS = """
 .found-panel { background: @window_bg_color; }
+.unplayable .subtitle { color: @error_color; opacity: 1; }
 .now-playing { background: @headerbar_bg_color; padding: 8px 14px; }
 .now-playing .title { font-weight: 600; }
 .vlc-offer { padding: 14px 16px; }
@@ -455,7 +456,8 @@ class AerPlayWindow(Adw.ApplicationWindow):
 
     def try_autocast(self):
         """Play the handed-over video once both it and the list of TVs are known."""
-        if not self.autocast or not self.media or not self.devices:
+        media = next((m for m in self.media.values() if not m.scrambled), None)
+        if not self.autocast or not media or not self.devices:
             return
         wanted, self.autocast = self.autocast["device"], None
         if wanted:
@@ -467,7 +469,7 @@ class AerPlayWindow(Adw.ApplicationWindow):
         if not self.device:
             self.device_button.popup()
             return
-        self.cast(next(iter(self.media.values())))
+        self.cast(media)
 
     def go(self, text, start=0.0):
         text = text.strip()
@@ -744,12 +746,17 @@ class AerPlayWindow(Adw.ApplicationWindow):
                             subtitle=GLib.markup_escape_text(media.describe()), title_lines=1, subtitle_lines=1)
         row.add_prefix(Gtk.Image(icon_name="video-x-generic-symbolic"))
         button = Gtk.Button(valign=Gtk.Align.CENTER)
-        button.add_css_class("suggested-action")
+        if media.scrambled:
+            row.set_subtitle("The site scrambles this stream, so the TV cannot play it. Try another one.")
+            row.set_subtitle_lines(2)
+            row.add_css_class("unplayable")
+        else:
+            button.add_css_class("suggested-action")
         button.connect("clicked", lambda _b: self.cast(media))
         row.add_suffix(button)
         row.button = button
         self.rows[media.url] = row
-        # Longest first: the feature sits above trailers and clips.
+        # Playable first, then longest: the feature sits above trailers and clips.
         index = sum(1 for m in self.media.values() if m is not media and self._rank(m) >= self._rank(media))
         self.found_list.insert(row, index)
         self.refresh_buttons()
@@ -758,7 +765,7 @@ class AerPlayWindow(Adw.ApplicationWindow):
 
     @staticmethod
     def _rank(media):
-        return (media.source == "site", media.live, media.duration, media.height)
+        return (not media.scrambled, media.source == "site", media.live, media.duration, media.height)
 
     def title_for(self, media):
         return media.title or self.web.get_title() or media.host
@@ -785,9 +792,10 @@ class AerPlayWindow(Adw.ApplicationWindow):
 
     def refresh_buttons(self):
         label = f"Play on {self.device['name']}" if self.device else "Play on TV"
-        for row in self.rows.values():
-            row.button.set_label(label)
-            row.button.set_sensitive(True)
+        for url, row in self.rows.items():
+            scrambled = self.media[url].scrambled
+            row.button.set_label("Can't Stream This" if scrambled else label)
+            row.button.set_sensitive(not scrambled)
 
     # ---- devices ----------------------------------------------------------
 
@@ -958,13 +966,25 @@ class AerPlayWindow(Adw.ApplicationWindow):
         self.core.run(self.core.seek(self.np_scale.get_value() + delta))
 
     def on_cast_ended(self, error):
-        if error:
+        if isinstance(error, Scrambled):
+            self.say_scrambled()
+        elif error:
             self.toast(f"Playback stopped: {error}")
         self.casting = None
         if self.inhibit_id:
             self.get_application().uninhibit(self.inhibit_id)
             self.inhibit_id = 0
         self.np_revealer.set_reveal_child(False)
+
+    def say_scrambled(self):
+        dialog = Adw.AlertDialog(
+            heading="This Video Cannot Play on the TV",
+            body="The site scrambles this video, so only its own page can play it.\n\n"
+                 "If the page offers another stream, try that one.")
+        dialog.add_response("ok", "OK")
+        dialog.set_default_response("ok")
+        dialog.set_close_response("ok")
+        dialog.present(self)
 
     def stop_casting(self):
         self.core.run(self.core.stop())

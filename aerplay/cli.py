@@ -9,7 +9,7 @@ import threading
 import time
 
 from . import bundle
-from .core import CONFIG_DIR, Core, Media, classify_url, url_ext
+from .core import CONFIG_DIR, Core, Media, Scrambled, classify_url, url_ext
 
 COMMANDS = ("devices", "pair", "find", "play")
 CONFIG = os.path.join(CONFIG_DIR, "config.json")
@@ -221,13 +221,13 @@ def cmd_find(args):
     videos = resolve(core, args.target, args.wait)
     if args.json:
         print(json.dumps([{"n": i, "title": m.title, "kind": m.kind, "height": m.height, "live": m.live,
-                           "duration": m.duration, "url": m.url, "needs_conversion": m.convert,
+                           "duration": m.duration, "url": m.url, "needs_conversion": m.convert, "scrambled": m.scrambled,
                            "referer": m.headers.get("Referer", "")} for i, m in enumerate(videos, 1)], indent=2))
     elif not videos:
         print("No videos found.")
     else:
         for i, m in enumerate(videos, 1):
-            print(f"{i}. {m.title or m.host}\n   {m.describe()}")
+            print(f"{i}. {m.title or m.host}\n   {m.describe()}" + (" · Scrambled" if m.scrambled else ""))
     core.shutdown()
     return 0 if videos else 1
 
@@ -275,6 +275,8 @@ def cmd_play(args):
     if args.pick and not 1 <= args.pick <= len(videos):
         fail(f"--pick {args.pick}: the page has {len(videos)} video(s)")
     media = videos[(args.pick or 1) - 1]
+    if media.scrambled:
+        fail(str(Scrambled()))
     media.start = args.at
     title = media.title or media.host
     if media.convert:

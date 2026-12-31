@@ -13,6 +13,8 @@ GZIP = b"\x1f\x8b\x08"
 TS_RUN = 5                      # this many packets in a row means it really is MPEG-TS
 TS_KINDS = {0x1b: "h264", 0x24: "hevc", 0x0f: "aac", 0x11: "aac-latm", 0x81: "ac3", 0x87: "eac3", 0x03: "mp3",
             0x04: "mp3", 0x15: "id3"}
+NOISE_SIZE = 65536              # bytes it takes to tell encrypted video from compressed
+MP4_BOXES = (b"ftyp", b"styp", b"moof", b"sidx")        # what a piece of MP4 video begins with, after its size
 MAX_SIZE = 200_000_000          # no segment is this big; a picture claiming to be is not worth unpacking
 
 
@@ -123,6 +125,20 @@ def unwrap(data):
             return video
     LOG.debug("not MPEG-TS: %d bytes, begins %s", len(data), data[:16].hex())
     return data
+
+
+def scrambled(data):
+    """Whether what unwrap() gave back is of no use to a TV: a picture still, or encrypted.
+
+    Video keeps some structure however well it is compressed. Encrypted bytes have none: every value
+    comes up equally often, which the chi-square test below measures (about 255 for perfect noise).
+    """
+    if data.startswith((PNG, b"\xff\xd8\xff", b"GIF8")) or (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
+        return True
+    if len(data) < NOISE_SIZE or data[4:8] in MP4_BOXES:
+        return False
+    even = len(data) / 256
+    return sum((data.count(value) - even) ** 2 for value in range(256)) / even < 400
 
 
 def ts_codecs(data):

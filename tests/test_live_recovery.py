@@ -2,6 +2,7 @@
 import asyncio
 import os
 import shutil
+import struct
 import tempfile
 import time
 import types
@@ -23,6 +24,8 @@ class Site:
         self.began = time.monotonic()
         self.low = "ok"             # what happens to requests for the second quality
         self.dead = False           # nothing new is listed any more
+        self.piece = PIECE
+        self.tags = ""              # further lines at the top of each quality's list
 
     def newest(self):
         if not self.dead:
@@ -42,8 +45,9 @@ class Site:
         if name.endswith(".m3u8"):
             newest, kind = self.newest(), name[:-5]
             return web.Response(text=f"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:{newest - 4}\n" +
+                                self.tags +
                                 "".join(f"#EXTINF:1.0,\n{kind}{i}.ts\n" for i in range(newest - 4, newest + 1)))
-        return web.Response(body=PIECE)
+        return web.Response(body=self.piece)
 
 
 class Recovery(unittest.IsolatedAsyncioTestCase):
@@ -67,6 +71,13 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(self.core.stop)
         self.tv = aiohttp.ClientSession()
         self.addAsyncCleanup(self.tv.close)
+        self.new_session()
+
+    def new_session(self):
+        """What preparing a video does: whatever was playing makes way for it."""
+        for old in self.core.sessions.values():
+            old.close()
+        self.core.sessions.clear()
         self.session = core.Session(core.Media(url=f"{self.address}/master.m3u8", kind="hls", live=True),
                                     f"http://127.0.0.1:{self.core.port}")
         self.session.clients = {"127.0.0.1"}
@@ -141,9 +152,76 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
         self.session.variants.discard(url)          # as an audio track would be
         self.assertEqual((await self.get(self.session.proxied(url, "media.m3u8")))[0], 403)
 
+    # ---- a site that scrambles its video
+
+    @staticmethod
+    def webp(inside):
+        return b"RIFF" + struct.pack("<I", len(inside) + 4) + b"WEBP" + inside
+
+    async def found(self, piece, tags=""):
+        """The video as it is offered in the window, before anyone presses Play."""
+        self.site.piece, self.site.tags = piece, tags
+        return await self.core.inspect(core.Media(url=f"{self.address}/master.m3u8", kind="hls"))
+
+    async def test_scrambled_video_is_known_before_it_is_offered(self):
+        noise = os.urandom(200_000)
+        self.assertTrue((await self.found(noise)).scrambled)
+        self.assertTrue((await self.found(self.webp(noise))).scrambled)
+
+    async def test_other_video_is_offered_as_ever(self):
+        noise = os.urandom(200_000)
+        packets = b"".join(b"\x47" + noise[at:at + 187] for at in range(0, 187_000, 187))
+        for name, piece, tags in (("plain", packets, ""), ("inside a picture", self.webp(packets), ""),
+                                  ("mp4", b"\x00\x00\x00\x18styp" + noise, ""),
+                                  ("with a key", noise, '#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n')):
+            with self.subTest(name):
+                media = await self.found(piece, tags)
+                self.assertEqual((media.kind, media.live, media.scrambled), ("hls", True, False))
+
+    async def test_a_slow_look_does_not_hold_up_the_offer(self):
+        async def slow(*_args):
+            await asyncio.sleep(30)
+        self.patch(core, "LOOK_PATIENCE", 0.5)
+        self.patch(self.core, "_is_scrambled", slow)
+        self.assertFalse((await self.found(PIECE)).scrambled)
+
+    async def test_scrambled_video_is_reported_at_once(self):
+        noise = os.urandom(200_000)
+        picture = self.webp(noise)
+        for piece, queue in ((picture, True), (noise, True), (picture, False)):
+            with self.subTest(picture=piece is picture, queue=queue):
+                self.site.piece = piece
+                self.new_session()
+                await self.tune_in()
+
+                async def script(player, _attempt):
+                    self.says(player, "loading")
+                began = time.monotonic()
+                plays, outcome = await self.cast(script, queue=queue)
+                self.assertLess(time.monotonic() - began, 3)
+                self.assertEqual(len(plays), 1)
+                self.assertIsInstance(outcome[0], core.Scrambled)
+
+    async def test_video_the_tv_has_the_key_to_is_left_alone(self):
+        self.site.piece = os.urandom(200_000)
+        self.site.tags = '#EXT-X-KEY:METHOD=AES-128,URI="key.bin"\n'
+        await self.tune_in()
+        self.assertFalse(self.session.scrambled)
+
+        async def script(player, _attempt):
+            self.says(player, "playing")
+        plays, outcome = await self.cast(script, 3)
+        self.assertEqual((len(plays), outcome), (1, []))
+
+    async def test_a_bad_piece_among_good_ones_is_left_alone(self):
+        await self.tune_in()
+        self.site.piece = os.urandom(200_000)
+        await asyncio.sleep(3)
+        self.assertFalse(self.session.scrambled)
+
     # ---- the TV freezes
 
-    async def cast(self, script, seconds=12):
+    async def cast(self, script, seconds=12, queue=True):
         """Play with a stand-in TV. script(player, attempt) acts out each attempt."""
         plays, outcome = [], []
 
@@ -164,9 +242,13 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
                 finally:
                     acting.cancel()
 
-        link = types.SimpleNamespace(close=lambda: None)
+        async def play_url(url, position=0):        # how older TVs are played on: no word until it is over
+            plays.append((url, position))
+            await asyncio.sleep(0.5)
+
+        link = types.SimpleNamespace(close=lambda: None, stream=types.SimpleNamespace(play_url=play_url))
         self.patch(core.airplay, "QueuePlayer", Player)
-        self.patch(core.airplay, "needs_queue", lambda _c: True)
+        self.patch(core.airplay, "needs_queue", lambda _c: queue)
         self.patch(core.pyatv, "connect", mock.AsyncMock(return_value=link))
         self.patch(core, "STALLED", 1.5)
         self.core.confs["tv"] = object()

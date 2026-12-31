@@ -24,7 +24,7 @@ from pyatv.support import net as atv_net
 
 from . import airplay, filters
 from .live import LiveList, is_live
-from .unwrap import ts_codecs, ts_offset, unwrap
+from .unwrap import MP4_BOXES, NOISE_SIZE, scrambled, ts_codecs, ts_offset, unwrap
 
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "aerplay")
 CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "aerplay")
@@ -49,6 +49,7 @@ AUDIO_COPY = {"aac", "ac3", "eac3"}
 AUDIO_DIRECT = AUDIO_COPY | {"mp3", "alac"}
 STALLED = 12            # seconds a live stream may stand still, the TV asking for nothing, before a restart
 SOURCE_PATIENCE = 90    # seconds without anything new from the site before a live stream is given up
+LOOK_PATIENCE = 6       # seconds a stream may be looked at before it is offered anyway
 VARIANT_PATIENCE = 5    # seconds the site gets to hand over another quality while one is playing
 NOTICE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "source-stopped.mp4")     # a 30-second loop
 NOTICE_TIMES = 10       # how often it goes round: 5 minutes
@@ -67,6 +68,11 @@ class Stalled(Exception):
 class SourceStopped(Exception):
     def __init__(self):
         super().__init__("no more video is coming from the source")
+
+
+class Scrambled(PlaybackError):
+    def __init__(self):
+        super().__init__("this site scrambles its video, so only its own page can play it")
 
 
 def start_log():
@@ -158,6 +164,7 @@ class Media:
     amap: str = "0:a:0?"
     acopy: bool = True
     children: list = field(default_factory=list)  # variant playlists of an HLS master
+    scrambled: bool = False        # nothing but the site's own page can play it
 
     @property
     def host(self):
@@ -197,6 +204,16 @@ class Session:
         self.live = {}            # playlist url -> LiveList holding a reserve of it
         self.variants = set()     # playlist urls that are qualities of the same video
         self.asked = time.monotonic()       # when the TV last fetched anything
+        self.keyed = False        # a playlist says where the key is: the TV can read what looks like noise here
+        self.readable = False     # a segment has turned out to be video
+        self.unreadable = 0       # how many did not, before that
+
+    @property
+    def scrambled(self):
+        return self.unreadable > 1 and not self.readable and not self.keyed
+
+    def look_for_key(self, text):
+        self.keyed = self.keyed or bool(KEY_TAG.search(text))
 
     def proxied(self, url, name):
         enc = base64.urlsafe_b64encode(url.encode()).decode().rstrip("=")
@@ -222,6 +239,7 @@ class Session:
 
 
 URI_ATTR = re.compile(r'URI="([^"]+)"')
+KEY_TAG = re.compile(r"^#EXT-X-(?:SESSION-)?KEY:(?!METHOD=NONE)", re.M)
 
 
 UNPLAYABLE = re.compile(r'CODECS="[^"]*(vp09|vp9|av01)', re.I)
@@ -421,9 +439,9 @@ class Core:
             async with self.client.get(media.url, headers=send, timeout=aiohttp.ClientTimeout(total=15)) as resp:
                 if resp.status not in (200, 206):
                     return None
-                data = await resp.content.read(limit or 2_000_000)
-                while not limit and not resp.content.at_eof() and len(data) < 2_000_000:
-                    data += await resp.content.read(2_000_000)
+                data, limit = b"", limit or 2_000_000
+                while len(data) < limit and not resp.content.at_eof():
+                    data += await resp.content.read(limit - len(data))
                 return data, str(resp.url)
         except (aiohttp.ClientError, asyncio.TimeoutError):
             return None
@@ -491,11 +509,33 @@ class Core:
                 variant = Media(url=best[2], headers=media.headers, cookie=media.cookie)
                 found = await self._head(variant, media.headers, 0)
                 if found:
-                    text = found[0].decode("utf-8", "replace")
+                    text, base_url = found[0].decode("utf-8", "replace"), found[1]
                 else:
                     return
         media.duration = sum(float(x) for x in re.findall(r"#EXTINF:([\d.]+)", text))
         media.live = "#EXT-X-ENDLIST" not in text
+        try:
+            media.scrambled = await asyncio.wait_for(self._is_scrambled(media, text, base_url), LOOK_PATIENCE)
+        except asyncio.TimeoutError:
+            pass
+
+    async def _is_scrambled(self, media, text, base_url):
+        """Look at the newest pieces of an HLS video. The first bytes of one settle it for ordinary video."""
+        session = Session(media, "")
+        session.look_for_key(text)
+        if session.keyed or "BYTERANGE" in text:
+            return False
+        pieces = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")]
+        for url in [urljoin(base_url, piece) for piece in pieces[-3:]]:
+            begins = await self._head(Media(url=url), session.headers_for(url), NOISE_SIZE)
+            if not begins:
+                continue
+            if not scrambled(begins[0]):
+                return False
+            await self._download(session, url)
+            if session.readable or session.scrambled:
+                break
+        return session.scrambled
 
     async def _probe_file(self, media):
         """ffprobe the video; decide whether the TV can take it as is."""
@@ -734,7 +774,12 @@ class Core:
                 data = await resp.read()
                 ext = url_ext(url)      # only .ts, or a made-up extension, can be a wrapped .ts
                 if ext == ".ts" or ext not in SEGMENT_EXT:
-                    return await asyncio.to_thread(unwrap, data)
+                    data = await asyncio.to_thread(unwrap, data)
+                    if not session.readable:
+                        if await asyncio.to_thread(scrambled, data):
+                            session.unreadable += 1
+                        else:
+                            session.readable = True
                 return data
             except (aiohttp.ClientError, asyncio.TimeoutError):
                 await asyncio.sleep(0.5)
@@ -767,7 +812,7 @@ class Core:
     def _segment_response(self, data, url):
         if data[:1] == b"\x47":
             ctype = "video/mp2t"
-        elif data[4:8] in (b"ftyp", b"styp", b"moof", b"sidx"):
+        elif data[4:8] in MP4_BOXES:
             ctype = "video/mp4"
         else:
             ctype = {".aac": "audio/aac", ".ac3": "audio/ac3", ".ec3": "audio/eac3", ".mp3": "audio/mpeg",
@@ -783,7 +828,11 @@ class Core:
             if resp is None:
                 return None
             try:
-                return (await resp.text("utf-8", "replace"), str(resp.url)) if resp.status < 400 else None
+                if resp.status >= 400:
+                    return None
+                text = await resp.text("utf-8", "replace")
+                session.look_for_key(text)
+                return text, str(resp.url)
             finally:
                 resp.close()
 
@@ -890,6 +939,7 @@ class Core:
                     else:
                         return web.Response(status=502)
                 text = body.decode("utf-8", "replace") if body is not None else ""
+                session.look_for_key(text)
                 if is_live(text):
                     held = session.live.get(url) or self._hold_live(session, url, text, str(upstream.url))
                     text = await held.text()
@@ -1016,7 +1066,9 @@ class Core:
         live = bool(session and session.media.live)
 
         def watch(player):
-            """Notice a live stream that has stopped for good while the TV just shows a spinner."""
+            """Notice video that will never play, or play again, while the TV just shows a spinner."""
+            if session and session.scrambled:
+                raise Scrambled()
             if not live or not player.started or player.paused or not player.starved:
                 return
             now = time.monotonic()
@@ -1073,6 +1125,8 @@ class Core:
                 except Exception as err:  # noqa: BLE001
                     error = err
                     break
+            if session and session.scrambled:       # older TVs are not watched, only asked afterwards
+                error = Scrambled()
             if self.atv is atv:
                 atv.close()
                 if isinstance(error, SourceStopped):
